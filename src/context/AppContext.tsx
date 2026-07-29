@@ -21,6 +21,7 @@ import {
   MOCK_CERTIFICATES,
   MOCK_INTERNSHIPS 
 } from '../mock/data';
+import { ApiClient } from '../services/api';
 
 interface AppContextType {
   currentRole: UserRole;
@@ -313,7 +314,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Constraint 1 Engine: Automated Multi-Channel Deadline Reminders
-  const triggerDeadlineNotifications = () => {
+  const triggerDeadlineNotifications = async () => {
+    // Invoke Live Backend Express REST API
+    await ApiClient.triggerDeadlineCron();
+
     const reminders: NotificationItem[] = [
       {
         id: `DEADLINE-7D-${Date.now()}`,
@@ -346,6 +350,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setNotifications(prev => [...reminders, ...prev]);
   };
+
 
   return (
     <AppContext.Provider
