@@ -1,0 +1,404 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  FACULTY
+  PLACEMENT
+  ADMIN
+  COMPANY_VERIFIER
+}
+
+enum ApplicationStage {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  OFFER_RELEASED
+  INTERNSHIP_ACTIVE
+  COMPLETED
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  FLAGGED
+  REJECTED
+}
+
+enum CompanyStatus {
+  VERIFIED
+  BLACKLISTED
+  SUSPENDED
+  UNDER_REVIEW
+}
+
+enum LogStatus {
+  PENDING
+  APPROVED
+  CHANGES_REQUESTED
+}
+
+enum RiskLevel {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum Channel {
+  EMAIL
+  SMS
+  PUSH
+}
+
+model User {
+  id               String            @id @default(uuid())
+  email            String            @unique
+  passwordHash     String
+  role             Role              @default(STUDENT)
+  isEmailVerified  Boolean           @default(false)
+  verificationToken String?
+  resetToken       String?
+  resetTokenExpiry DateTime?
+  deletedAt        DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  studentProfile   Student?
+  facultyProfile   Faculty?
+  placementProfile PlacementOfficer?
+  refreshTokens    RefreshToken[]
+  auditLogs        AuditLog[]
+  notifications    Notification[]
+
+  @@index([email])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Department {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  code        String    @unique
+  headName    String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  students    Student[]
+  faculty     Faculty[]
+  internships Internship[]
+}
+
+model Student {
+  id                   String           @id @default(uuid())
+  userId               String           @unique
+  user                 User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name                 String
+  avatar               String?
+  phone                String?
+  departmentId         String
+  department           Department       @relation(fields: [departmentId], references: [id])
+  academicYear         String
+  cgpa                 Float
+  careerGoal           String?
+  resumeUrl            String?
+  portfolioUrl         String?
+  transcriptUrl        String?
+  completionPercentage Int              @default(40)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  skills               StudentSkill[]
+  applications         Application[]
+  certificates         Certificate[]
+  riskPrediction       RiskPrediction?
+  resumeAnalysis       ResumeAnalysis?
+  skillGapReport       SkillGapReport?
+
+  @@index([departmentId])
+}
+
+model Faculty {
+  id           String     @id @default(uuid())
+  userId       String     @unique
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id])
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  reviews      ProgressReview[]
+}
+
+model PlacementOfficer {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Internship {
+  id                String            @id @default(uuid())
+  title             String
+  companyName       String
+  companyId         String?
+  company           CompanyEntry?     @relation(fields: [companyId], references: [id])
+  location          String
+  type              String            // Remote, Hybrid, On-site
+  stipend           String
+  duration          String
+  description       String
+  departmentId      String
+  department        Department        @relation(fields: [departmentId], references: [id])
+  deadline          DateTime
+  status            String            @default("active")
+  authenticityScore Int               @default(90)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  requiredSkills    InternshipSkill[]
+  applications      Application[]
+
+  @@index([departmentId])
+}
+
+model Application {
+  id                 String                     @id @default(uuid())
+  studentId          String
+  student            Student                    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  internshipId       String
+  internship         Internship                 @relation(fields: [internshipId], references: [id], onDelete: Cascade)
+  appliedDate        DateTime                   @default(now())
+  stage              ApplicationStage           @default(SUBMITTED)
+  healthScore        Int                        @default(75)
+  offerLetterUrl     String?
+  verificationStatus VerificationStatus         @default(PENDING)
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
+  statusHistory      ApplicationStatusHistory[]
+  weeklyLogs         WeeklyLog[]
+  verificationReq    CompanyVerification?
+
+  @@index([studentId])
+  @@index([internshipId])
+}
+
+model ApplicationStatusHistory {
+  id            String           @id @default(uuid())
+  applicationId String
+  application   Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  stage         ApplicationStage
+  notes         String?
+  createdAt     DateTime         @default(now())
+}
+
+model WeeklyLog {
+  id             String    @id @default(uuid())
+  applicationId  String
+  application    Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  weekNumber     Int
+  startDate      DateTime
+  endDate        DateTime
+  hoursWorked    Int
+  tasksCompleted String
+  keyLearnings   String
+  githubUrl      String?
+  screenshotUrl  String?
+  submittedDate  DateTime  @default(now())
+  status         LogStatus @default(PENDING)
+  aiQualityScore Int       @default(70)
+  aiFeedback     String?
+  facultyScore   Int?
+  facultyFeedback String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  reviews        ProgressReview[]
+}
+
+model Attendance {
+  id          String   @id @default(uuid())
+  weeklyLogId String
+  date        DateTime
+  hours       Int
+  createdAt   DateTime @default(now())
+}
+
+model ProgressReview {
+  id          String    @id @default(uuid())
+  weeklyLogId String
+  weeklyLog   WeeklyLog @relation(fields: [weeklyLogId], references: [id], onDelete: Cascade)
+  facultyId   String
+  faculty     Faculty   @relation(fields: [facultyId], references: [id])
+  score       Int
+  feedback    String
+  createdAt   DateTime  @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  channel   Channel  @default(EMAIL)
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Certificate {
+  id             String   @id @default(uuid())
+  serialNumber   String   @unique
+  studentId      String
+  student        Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  internshipTitle String
+  companyName    String
+  issueDate      DateTime @default(now())
+  duration       String
+  blockchainHash String   @unique
+  qrCodeUrl      String
+  verified       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+}
+
+model Skill {
+  id          String            @id @default(uuid())
+  name        String            @unique
+  category    String?
+  students    StudentSkill[]
+  internships InternshipSkill[]
+}
+
+model StudentSkill {
+  studentId String
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  skillId   String
+  skill     Skill   @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, skillId])
+}
+
+model InternshipSkill {
+  internshipId String
+  internship   Internship @relation(fields: [internshipId], references: [id], onDelete: Cascade)
+  skillId      String
+  skill        Skill      @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([internshipId, skillId])
+}
+
+model SkillGapReport {
+  id               String   @id @default(uuid())
+  studentId        String   @unique
+  student          Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  matchPercentage  Int
+  missingSkills    String[]
+  totalEstHours    Int
+  roadmapSummary   String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model ResumeAnalysis {
+  id            String   @id @default(uuid())
+  studentId     String   @unique
+  student       Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  atsScore      Int
+  grammarScore  Int
+  formatScore   Int
+  missingSkills String[]
+  suggestions   String[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model CareerRecommendation {
+  id          String   @id @default(uuid())
+  studentId   String
+  roleTitle   String
+  matchScore  Int
+  reasoning   String
+  createdAt   DateTime @default(now())
+}
+
+model RiskPrediction {
+  id                    String    @id @default(uuid())
+  studentId             String    @unique
+  student               Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  riskScore             Int
+  riskLevel             RiskLevel @default(LOW)
+  reasons               String[]
+  suggestedIntervention String
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+model CompanyEntry {
+  id                     String        @id @default(uuid())
+  name                   String        @unique
+  registrationNo         String        @unique
+  status                 CompanyStatus @default(VERIFIED)
+  complaintsCount        Int           @default(0)
+  historicalApprovalRate Float         @default(100.0)
+  trustScore             Int           @default(95)
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  internships            Internship[]
+}
+
+model CompanyVerification {
+  id                 String   @id @default(uuid())
+  token              String   @unique
+  applicationId      String   @unique
+  application        Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  companyName        String
+  companyEmail       String
+  status             String   @default("Pending_Company_Action")
+  registrationNumber String
+  isBlacklisted      Boolean  @default(false)
+  verificationScore  Int      @default(90)
+  offerLetterFile    String?
+  completionLetterFile String?
+  supervisorRating   Int?
+  supervisorFeedback String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  details   String?
+  ipAddress String?
+  createdAt DateTime @default(now())
+}
+
+model SystemSetting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
